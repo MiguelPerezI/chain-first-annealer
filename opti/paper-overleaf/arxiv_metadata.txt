@@ -1,0 +1,14 @@
+arXiv submission metadata (paste into the arXiv form; not part of the upload)
+
+Upload:        arxiv-v1.tar.gz  (main.tex + algorithm.sty, algorithmicx.sty, algpseudocode.sty; pdfLaTeX)
+Title:         Explicit covers and rigid obstructions for simplicial complexity: from spheres to surfaces
+Authors:       M. Perez, J. Flores
+Primary:       math.AT  (Algebraic Topology)
+Cross-lists:   math.CO, cs.RO
+MSC-class:     55M30 (Primary); 68W20, 68T40, 55U10, 90C27 (Secondary)
+ACM-class:     (none)
+Comments:      23 pages, 6 tables, 1 algorithm. Code: https://github.com/MiguelPerezI/chain-first-annealer ; certificates: https://github.com/MiguelPerezI/simplicial-complexity-certificates (tag arxiv-v1)
+License:       (author's choice; arXiv non-exclusive license is the default)
+
+Abstract (1828 characters; limit 1920):
+The strict simplicial complexity $SC_{\rm strict}(K)$, González's simplicial complexity at subdivision level zero, is one less than the least number of contiguity domains covering the ordered product $K\times K$. We bound it from both sides. For upper bounds, every product of two vertex stars is a domain, which gives $SC_{\rm strict}(K)\le\rho(K)-1$ for an exactly computable set-cover number $\rho(K)$; the bound is sharp on every even-dimensional simplex boundary. A GPU annealer that evolves whole systems of contiguity chains finds three-domain covers of $\partial\Delta^3,\dots,\partial\Delta^7$ and of the cube boundary. Seeded by star covers, it descends from $24$ to $5$ domains on the icosahedron boundary, and an exact SAT completion of its stalled state gives $SC_{\rm strict}\le3$ there. For lower bounds, a subcomplex of $K\times K$ is rigid if its two projections are joined by no contiguity chain of any length; $k$ domains can cover $K\times K$ only if $k$ classes of facets avoid every rigid subcomplex, a finite SAT problem. Rigid subcomplexes arise from hollow triangles over essential empty triangles and, on complexes without dominated vertices, from the graph of every order-preserving simplicial self-map other than the identity. The resulting chain-length-free bounds give $SC_{\rm strict}(\partial\Delta^{n+1})=2>1=TC(S^n)$ for $n=3,5,7,9$, $SC_{\rm strict}=2>1$ for the five-vertex Möbius band, $SC_{\rm strict}\ge3>2$ for the seven-vertex torus, and $4\le SC_{\rm strict}\le5$ and $4\le SC_{\rm strict}\le6$ for two triangulations of $\mathbb{RP}^2$. They also sort the annealer's stalls: on these two triangulations of $\mathbb{RP}^2$, the Klein bottle and $\partial\Delta^4$, almost every uncovered facet closes a rigid subcomplex in every domain, while the icosahedron stall was a search failure.

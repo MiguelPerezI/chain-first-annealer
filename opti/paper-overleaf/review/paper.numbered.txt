@@ -1,0 +1,999 @@
+     1	% !TeX program = pdflatex
+     2	% arXiv submission draft.  Suggested classes: primary math.AT; secondary cs.RO, cs.DC.
+     3	\documentclass[12pt]{article}
+     4	
+     5	\setlength{\oddsidemargin}{.5cm}
+     6	\setlength{\evensidemargin}{.5cm}
+     7	\setlength{\textwidth}{6in}
+     8	\setlength{\textheight}{8in}
+     9	\setlength{\emergencystretch}{1.5em}
+    10	
+    11	\usepackage{amsmath,amssymb,amsthm}
+    12	\usepackage{array,longtable}
+    13	\usepackage{float}
+    14	\usepackage{algorithm}
+    15	\usepackage{algpseudocode}
+    16	\usepackage[font=small,labelfont=bf]{caption}
+    17	\usepackage{booktabs}
+    18	\usepackage{hyperref}
+    19	\hypersetup{colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
+    20	
+    21	\newcommand{\doi}[1]{doi:\,\href{http://dx.doi.org/#1}{#1}}
+    22	\newcommand{\TC}{\mathrm{TC}}
+    23	\newcommand{\SC}{\mathrm{SC}}
+    24	\newcommand{\SCst}{\SC_{\mathrm{strict}}}
+    25	\newcommand{\SD}{\mathrm{SD}}
+    26	\newcommand{\gen}[1]{\langle #1\rangle}
+    27	\newcommand{\Zt}{\mathbb{Z}_2}
+    28	
+    29	\newtheorem{theo}{Theorem}[section]
+    30	\newtheorem{lemma}[theo]{Lemma}
+    31	\newtheorem{corollary}[theo]{Corollary}
+    32	\newtheorem{proposition}[theo]{Proposition}
+    33	\newtheorem{definition}[theo]{Definition}
+    34	\newtheorem{remark}[theo]{Remark}
+    35	\newtheorem{conjecture}[theo]{Conjecture}
+    36	
+    37	\title{Explicit covers and rigid obstructions for simplicial complexity:\\
+    38	 from spheres to surfaces}
+    39	
+    40	\author{M. Perez\footnote{Escuela Superior de F\'isica
+    41	y Matem\'aticas del Instituto Polit\'ecnico Nacional, Edificio 9, Unidad
+    42	Profesional Adolfo L\'opez Mateos, 07300 Mexico City, Mexico.}, and
+    43	J. Flores\footnotemark[1]}
+    44	
+    45	\date{}
+    46	
+    47	\begin{document}
+    48	\maketitle
+    49	
+    50	\begin{abstract}
+    51	Gonz\'alez's strict simplicial complexity $\SCst(K)$ at subdivision level
+    52	zero is one less than the minimum number of contiguity domains covering the
+    53	ordered product $K\times K$.  Computing it needs explicit covers, and
+    54	certifying it needs lower bounds that hold for contiguity chains of every
+    55	length.  We develop both sides.  \emph{Upper bounds.}  The star cover
+    56	(every product of two vertex stars is a contiguity domain) gives
+    57	$\SCst(K)\le\rho(K)-1$ for an exactly computable set-cover constant $\rho(K)$
+    58	in seconds, sharp on every even sphere $\partial\Delta^{n+1}$.  A
+    59	chain-first GPU annealer that evolves whole systems of $k$ chains, seeded by
+    60	the star cover and descended in $k$, finds three-domain covers of
+    61	$S^2,\dots,S^6$ and of the cube boundary and descends from $24$ to $5$
+    62	domains on the icosahedron boundary; an exact SAT decision procedure for
+    63	``is this facet set a domain'' then completes the annealer's $k=4$ stall
+    64	into a verified $4$-domain cover, $\SCst(\text{icosahedron})\le3$.
+    65	\emph{Lower bounds.}  A subcomplex of $K\times K$ is \emph{rigid} if the two
+    66	projections restricted to it are joined by no contiguity chain; $k$ domains
+    67	cannot cover $K\times K$ unless $k$ classes of facets avoid every rigid
+    68	subcomplex, a finite colouring problem.  Rigid hollow triangles live over
+    69	essential empty triangles of $K$, and we prove that on any complex with no
+    70	dominated vertex the graph of every order-preserving simplicial self-map is
+    71	rigid, which contains the rigid spheres of the simplex boundaries.  The
+    72	resulting chain-length-free bounds give $\SCst(\partial\Delta^{n+1})=2>1=\TC(S^n)$
+    73	for $n=3,5,7,9$, $\SCst=2>1$ for the five-vertex M\"obius band, $\SCst\ge3>2$
+    74	for the seven-vertex torus, $4\le\SCst\le5$ for the hemi-icosahedron and
+    75	$4\le\SCst\le6$ for the hemicube.  They also explain the annealer's stalls:
+    76	on these surfaces and on $\partial\Delta^4$ every uncovered facet of a
+    77	stalled state closes a rigid subcomplex in every domain, and every star
+    78	rectangle of the hemi-icosahedron, the M\"obius band and the torus is a
+    79	maximal domain; on the icosahedron no such obstruction exists and the stall
+    80	was a search failure.  Every cover reported is verified link by link by an
+    81	auditor sharing no code with the search.
+    82	\end{abstract}
+    83	
+    84	\medskip\noindent
+    85	\emph{Keywords and phrases:} topological complexity; simplicial
+    86	complexity; contiguity chains; piecewise linear motion planning;
+    87	simulated annealing; SAT; GPU computing.
+    88	
+    89	\medskip\noindent
+    90	\emph{2020 Mathematics Subject Classification:} Primary: 55M30, 68W20.
+    91	Secondary: 68T40, 55U10, 90C27.
+    92	
+    93	\section{Introduction}\label{sec:intro}
+    94	
+    95	Farber's topological complexity $\TC(X)$ \cite{F03} measures the minimum
+    96	number of continuous motion-planning rules on a space $X$; we use the
+    97	reduced convention, so a cover by $k$ domains certifies $\TC\le k-1$.
+    98	Gonz\'alez's simplicial complexity \cite{G18} discretises it: on the ordered
+    99	product $K\times K$ of a triangulation $K$ of $X$, continuity becomes
+   100	contiguity of simplicial maps (Section~\ref{sec:back}).  The resulting
+   101	invariant $\SCst(K)$ is finite and checkable, satisfies
+   102	$\SCst(K)\ge\TC(\|K\|)$, and equals $\TC$ in the limit of barycentric
+   103	subdivisions.  At subdivision level $0$ it is an invariant of the
+   104	triangulation, and almost nothing was known about it beyond the circle and
+   105	the wedge of two circles \cite{OLGB21}.
+   106	
+   107	This paper computes or brackets $\SCst$ at level $0$ for the simplex
+   108	boundaries up to $S^9$, three triangulations of $S^2$, the vertex-minimal
+   109	M\"obius band, the $7$-vertex torus, the $8$-vertex Klein bottle and four
+   110	triangulations of $\mathbb{RP}^2$.  The method has two halves, and the
+   111	paper's organisation follows them.
+   112	
+   113	\emph{Upper bounds are explicit covers.}  Section~\ref{sec:star} proves that
+   114	every product $D(v,w)$ of two vertex stars is a contiguity domain
+   115	(Theorem~\ref{thm:prod}), so the exact minimum $\rho(K)$ of a small set-cover
+   116	instance gives $\SCst(K)\le\rho(K)-1$ without search; on
+   117	$\partial\Delta^{n+1}$ this is $\SCst\le2$ for all $n$, sharp for even $n$.
+   118	Section~\ref{sec:annealer} describes the chain-first annealer, which anneals
+   119	whole systems of $k$ contiguity chains on one GPU under an energy that grades
+   120	every uncovered facet by the defect count of its best chain; it finds
+   121	three-domain covers of $S^2$ through $S^6$ and of the cube boundary, where
+   122	$\rho=8$.  Section~\ref{sec:descent} documents the star-seeded descents in
+   123	$k$ on the surfaces.  Section~\ref{sec:exact} adds exact tools: a SAT
+   124	decision ``does this facet set admit a chain of at most $L$ links'', which
+   125	completes stalled annealer states, and a lazy cover solver built on it.
+   126	
+   127	\emph{Lower bounds are rigid subcomplexes.}  Section~\ref{sec:rigid}
+   128	develops the notion from the companion note \cite{PM26b}: a subcomplex $Z$
+   129	of $K\times K$ is rigid if $\pi_1|_Z$ and $\pi_2|_Z$ are joined by no
+   130	contiguity chain of any length.  No domain contains a rigid subcomplex, so if
+   131	$k$ classes of facets cannot avoid a family of rigid subcomplexes then $k$
+   132	domains cannot cover (Theorem~\ref{thm:bound}).  Two sources supply the
+   133	families: hollow triangles over essential empty triangles of $K$, and, new
+   134	here, the graphs $\Gamma_w$ of order-preserving simplicial self-maps
+   135	$w\ne\mathrm{id}$ of a complex without dominated vertices
+   136	(Theorem~\ref{thm:graphs}).  The second source contains the rigid spheres
+   137	that prove $\SCst(\partial\Delta^{n+1})=2$ for $n=3,5,7,9$ and shows that the
+   138	odd spheres and the surfaces share one combinatorial property, minimality in
+   139	the sense of Barmak and Minian \cite{BM12}.  Section~\ref{sec:stall} uses
+   140	both families to dissect every stalled state of the annealer: the stalls on
+   141	$\mathbb{RP}^2$, the hemicube, the Klein bottle and $\partial\Delta^4$ are
+   142	rigid-closed dead ends, and the star rectangles of three surfaces are
+   143	maximal domains (Theorem~\ref{thm:maximal}); the stall on the icosahedron was
+   144	not an obstruction, and its exact completion gives $\SCst\le3$.
+   145	
+   146	Three kinds of statement appear and are never conflated: \emph{audited
+   147	certificates} (explicit covers, re-checked by an independent program),
+   148	\emph{computer-assisted theorems} (finite SAT instances built from proved
+   149	rigid families, or witness lists re-verified from the definitions), and
+   150	\emph{empirical observations} (plateaus and stalls).  Section~\ref{sec:results}
+   151	collects the values, Section~\ref{sec:repro} the certificates and tools, and
+   152	Section~\ref{sec:concl} the open questions.
+   153	
+   154	\section{Background and notation}\label{sec:back}
+   155	
+   156	Throughout, $K$ is a finite, nonempty, connected simplicial complex on an
+   157	ordered vertex set $V$; a \emph{facet} is a maximal simplex, and
+   158	$\operatorname{star}(v)$ is the set of facets containing $v$.  The
+   159	\emph{ordered product} $K\times K$ is the complex of all nonempty chains
+   160	$S\subseteq V\times V$ (in the product order) with $\pi_1(S)\in K$ and
+   161	$\pi_2(S)\in K$; its realisation is the staircase triangulation of
+   162	$\|K\|\times\|K\|$, and $\pi_1,\pi_2$ are simplicial.  Its facets are the
+   163	monotone lattice paths in $s\times t$ for pairs $(s,t)$ of facets of $K$;
+   164	when $K$ is pure of dimension $d$ there are $\binom{2d}{d}$ of them over
+   165	every \emph{cell} $(s,t)$.  A set $S\subseteq V\times V$ is a simplex of
+   166	$K\times K$ iff it is a chain with both projections in $K$; hence two
+   167	simplices lie in a common facet iff their union is a simplex.
+   168	
+   169	Two simplicial maps $\varphi,\varphi':J\to K$ are \emph{contiguous},
+   170	$\varphi\sim\varphi'$, if $\varphi(\sigma)\cup\varphi'(\sigma)\in K$ for
+   171	every facet $\sigma$ of $J$; a \emph{contiguity chain} of $L$ links is a
+   172	sequence $\varphi=\varphi_0\sim\cdots\sim\varphi_L=\varphi'$.  A subcomplex
+   173	$D\subseteq K\times K$ is a \emph{contiguity domain} if $\pi_1|_D$ and
+   174	$\pi_2|_D$ are joined by a contiguity chain of simplicial maps $D\to K$, and
+   175	\[
+   176	\SCst(K)=\bigl(\text{least number of domains covering }K\times K\bigr)-1
+   177	\;\ge\;\TC(\|K\|)
+   178	\]
+   179	\cite{G18,OLGB21}, with equality after enough barycentric subdivisions.  A
+   180	cover by $k$ domains is a system of $k$ piecewise-linear motion planners.
+   181	All statements here are at subdivision level $0$, and coverage figures count
+   182	facets of $K\times K$.
+   183	
+   184	Two elementary facts are used repeatedly.  \emph{Heredity}: a subcomplex of
+   185	a domain is a domain (restrict the chain).  \emph{Facet classes}: if
+   186	$D_1,\dots,D_k$ cover $K\times K$ and $\mathcal F_j$ is the set of facets in
+   187	$D_j$, then $\gen{\mathcal F_j}\subseteq D_j$ is a domain and the
+   188	$\mathcal F_j$ cover the facets; so the existence of a $k$-cover is a
+   189	question about $k$ sets of facets, which may overlap but can be made
+   190	disjoint.
+   191	
+   192	\section{Upper bounds without search: the star cover}\label{sec:star}
+   193	
+   194	Write $c_x$ for the constant map to the vertex $x$.
+   195	
+   196	\begin{theo}[product domains]\label{thm:prod}
+   197	For vertices $v,w$ of $K$ let $D(v,w)\subseteq K\times K$ be generated by
+   198	the facets over cells $(s,t)$ with $v\in s$, $w\in t$.  Then $D(v,w)$ is a
+   199	contiguity domain: if $v=v_0,v_1,\dots,v_m=w$ is an edge path of $K$, then
+   200	$\pi_1\sim c_{v_0}\sim c_{v_1}\sim\cdots\sim c_{v_m}\sim\pi_2$ on $D(v,w)$.
+   201	\end{theo}
+   202	
+   203	\begin{proof}
+   204	A facet $\sigma$ over $(s,t)$ has $\pi_1(\sigma)=s$ and $\pi_2(\sigma)=t$
+   205	(a staircase path visits every row and column) and $c_x(\sigma)=\{x\}$, so
+   206	all maps are simplicial.  Consecutively, $s\cup\{v\}=s$ since $v\in s$,
+   207	$\{v_i,v_{i+1}\}$ is an edge, and $\{w\}\cup t=t$.
+   208	\end{proof}
+   209	
+   210	\begin{corollary}\label{cor:rho}
+   211	Let $\rho(K)$ be the least size of a set $R\subseteq V\times V$ such that
+   212	every cell $(s,t)$ has some $(v,w)\in R$ with $v\in s$, $w\in t$.  Then
+   213	$\SCst(K)\le\rho(K)-1$.  For every $n\ge1$, $\rho(\partial\Delta^{n+1})=3$;
+   214	hence $\SCst(\partial\Delta^{n+1})\le2$, with equality $=\TC(S^n)=2$ for
+   215	even $n\ge2$.
+   216	\end{corollary}
+   217	
+   218	\begin{proof}
+   219	The first claim is Theorem~\ref{thm:prod}.  On $\partial\Delta^{n+1}$ with
+   220	facets $s_a=V\setminus\{a\}$, the pairs $(0,0),(1,1),(2,2)$ cover: $(s_a,s_b)$
+   221	is missed by $(v,v)$ iff $v\in\{a,b\}$, and $\{0,1,2\}\not\subseteq\{a,b\}$.
+   222	Two pairs $(v,w),(v',w')$ never suffice: $(s_v,s_{w'})$ is missed by both.
+   223	Equality for even $n$ is Farber's $\TC(S^n)=2$ \cite{F03} and $\SCst\ge\TC$.
+   224	\end{proof}
+   225	
+   226	\begin{lemma}[counting bounds]\label{lem:rows}
+   227	Let $\tau$ be the least size of a set of vertices meeting every facet,
+   228	$d=\max_v|\operatorname{star}(v)|$, and $F$ the number of facets.  Then
+   229	$\lceil\tau F/d\rceil\le\rho(K)\le\tau^2$.
+   230	\end{lemma}
+   231	
+   232	\begin{proof}
+   233	A transversal $S$ of size $\tau$ gives the cover $S\times S$.  For the lower
+   234	bound fix an optimal $R$ and a facet $s$; $W_s=\{w:\exists v\in s,(v,w)\in
+   235	R\}$ is a transversal, so $|W_s|\ge\tau$, and counting incidences
+   236	$\sum_{(v,w)\in R}|\operatorname{star}(v)|\ge\sum_s|W_s|\ge\tau F$ with each
+   237	summand at most $d$.
+   238	\end{proof}
+   239	
+   240	The lemma computes $\rho$ outright for the simplex boundaries, the
+   241	hemi-icosahedron ($\rho=6$) and the icosahedron ($\tau=6$, $d=5$, $F=20$,
+   242	so $\rho\ge24$, attained).  Table~\ref{tab:rho} lists $\rho$ for the
+   243	complexes of this paper; every value is the exact optimum of the set-cover
+   244	instance (CP-SAT \cite{ORTools}, status OPTIMAL, at most $12$\,s).  Exactness matters: greedy
+   245	needs $27$ rectangles on the icosahedron against $24$.
+   246	
+   247	\begin{table}[H]
+   248	\centering\footnotesize
+   249	\setlength{\tabcolsep}{4pt}
+   250	\begin{tabular}{@{}lrrrrrrr@{}}
+   251	\toprule
+   252	complex $K$ & $|V|$ & $F$ & $\tau$ & $d$ &
+   253	$\lceil\tau F/d\rceil$ & $\rho(K)$ & $\tau^2$ \\
+   254	\midrule
+   255	$\partial\Delta^{n+1}$, $n\ge1$ & $n{+}2$ & $n{+}2$ & $2$ & $n{+}1$ & $3$ & $3$ & $4$\\
+   256	wedge $S^1\vee S^1$ & $4$ & $5$ & $2$ & $3$ & $4$ & $4$ & $4$\\
+   257	M\"obius band $K_M$ & $5$ & $5$ & $2$ & $3$ & $4$ & $4$ & $4$\\
+   258	cube boundary & $8$ & $12$ & $3$ & $6$ & $6$ & $8$ & $9$\\
+   259	hemi-icosahedron ($\mathbb{RP}^2$) & $6$ & $10$ & $3$ & $5$ & $6$ & $6$ & $9$\\
+   260	hemicube ($\mathbb{RP}^2$) & $7$ & $12$ & $3$ & $6$ & $6$ & $7$ & $9$\\
+   261	hemi-octahedron ($\mathbb{RP}^2$) & $9$ & $16$ & $3$ & $6$ & $8$ & $9$ & $9$\\
+   262	hemi-dodecahedron ($\mathbb{RP}^2$) & $10$ & $18$ & $4$ & $9$ & $8$ & $15$ & $16$\\
+   263	Cs\'asz\'ar torus & $7$ & $14$ & $4$ & $6$ & $10$ & $11$ & $16$\\
+   264	Klein bottle (Cervone) & $8$ & $16$ & $4$ & $7$ & $10$ & $12$ & $16$\\
+   265	icosahedron boundary & $12$ & $20$ & $6$ & $5$ & $24$ & $24$ & $36$\\
+   266	dodecahedron boundary & $20$ & $36$ & $6$ & $8$ & $27$ & $36$ & $36$\\
+   267	\bottomrule
+   268	\end{tabular}
+   269	\caption{The rectangle constant $\rho(K)$ and the bounds of
+   270	Lemma~\ref{lem:rows}; facet lists in \texttt{results/*\_starcover*/summary.json}.
+   271	The hemicube and hemi-octahedron are subdivided to be simplicial (a centre
+   272	vertex per square, a midpoint per edge cell); the pentagons of the
+   273	hemi-dodecahedron are fanned.  Three triangulations of $S^2$ carry
+   274	$\rho=3,8,36$: $\rho$ is combinatorial, not a homotopy invariant.}
+   275	\label{tab:rho}
+   276	\end{table}
+   277	
+   278	\emph{The star cover as a method} (\texttt{src/star\_cover.py},
+   279	\texttt{src/rect\_cover.py}).  Solve the set cover exactly, chain each
+   280	rectangle along a shortest edge path, assign every facet to the first
+   281	rectangle containing it, shorten each chain by the greedy reduction of
+   282	\cite[Alg.~2]{OLGB21}, verify.  It cannot fail and costs seconds (the
+   283	icosahedron in $1.3$\,s greedy, $12$\,s exact; $\partial\Delta^9$ with
+   284	$1\,287\,000$ facets by three domains); it returns a complete verified cover,
+   285	the bound $\rho-1$, and chains that seed the annealer.  The gap between
+   286	$\rho-1$ and $\SCst$ is the restriction to product-shaped domains with
+   287	constant chains; it is large on sparse complexes (cube $7$ against $2$,
+   288	icosahedron $23$ against at most $3$) and closes exactly where a lower bound
+   289	rises to meet it (even spheres).
+   290	
+   291	\section{Upper bounds by search: the chain-first annealer}\label{sec:annealer}
+   292	
+   293	\paragraph{Why not grow domains one facet at a time.}  The pipeline of
+   294	\cite{OLGB21} grows one domain at a time by budgeted random walks
+   295	(\textsc{LocalSearch}).  Our faithful GPU port of it on
+   296	$\partial\Delta^3\times\partial\Delta^3$ ($96$ facets, walk budget $40000$,
+   297	$16$ replicas) froze every replica at a \emph{near-rectangle} of $30$ to
+   298	$54$ facets, and $65$ consecutive retry passes over a frozen front produced
+   299	zero successes in $82\%$ of the wall time; an earlier C++/MPI version on $96$
+   300	cores never completed one cover in $120$-hour jobs (authors' runs, not
+   301	measurements of \cite{OLGB21}).  Two mechanisms are consistent with the
+   302	record: an exhausted extension returns only failure, never a graded
+   303	distance to success, while contiguity is a hard constraint; and sequential,
+   304	irrevocable growth leaves fronts at which no tested extension succeeded.  In
+   305	retrospect, Theorem~\ref{thm:maximal} below shows that on several surfaces
+   306	a rectangle-shaped front \emph{cannot} be extended by any facet at all.
+   307	
+   308	\paragraph{The annealer.}  A \emph{state} is a tuple of $k$ chains
+   309	$C=(\varphi_0,\dots,\varphi_{c_{\max}})$ of vertex assignments
+   310	$V\times V\to V$ with $\varphi_0=\pi_1$, $\varphi_{c_{\max}}=\pi_2$; the
+   311	interior entries are arbitrary.  A facet $\sigma$ is \emph{covered} by $C$
+   312	when every link is contiguous on $\sigma$; on the subcomplex
+   313	$\mathrm{Dom}(C)$ generated by the covered facets the entries are simplicial
+   314	and consecutive entries contiguous (each image of a covered facet lies in the
+   315	union of images of an adjacent link, a simplex of $K$), so $C|_{\mathrm{Dom}(C)}$
+   316	is a contiguity chain and $\mathrm{Dom}(C)$ a domain.  With $b_j(\sigma)$
+   317	the number of links of chain $j$ violating contiguity on $\sigma$,
+   318	$m(\sigma)=\min_j b_j(\sigma)$, $\mathrm{pen}(0)=0$ and
+   319	$\mathrm{pen}(b)=1+\beta b$ for $b>0$, the energy is
+   320	\[
+   321	E=\sum_\sigma w_\sigma\,\mathrm{pen}(m(\sigma))+\gamma\sum_j\sum_\sigma b_j(\sigma),
+   322	\]
+   323	with facet weights $w_\sigma=1$ unless a guided restart raises them.  The
+   324	first sum vanishes exactly at a cover and grades every uncovered facet by
+   325	its best chain, the graded signal the greedy lacks; the second penalises
+   326	defects in all chains and suppresses drift ($\gamma=0$ made long chains
+   327	fail in the sphere runs).  \emph{Coverage}, the reported quantity, is the
+   328	number of facets with $m(\sigma)=0$; the stopping criterion is full coverage
+   329	followed by verification, never $E=0$.
+   330	
+   331	A population of $S$ states anneals in parallel on the GPU under a
+   332	Metropolis rule \cite{KGV83}.  States are initialised by random sweeps flipping $\pi_1$
+   333	towards $\pi_2$.  A proposal changes the value of one vertex in one chain at
+   334	a single interior position or over a block of two to eight consecutive
+   335	positions (\emph{track} moves, probability $p_{\mathrm{track}}$), copying
+   336	from a neighbouring map with probability $1/2$ and otherwise drawing a fresh
+   337	vertex; the surface campaigns add compound \emph{stretch}, \emph{collapse}
+   338	and \emph{seam} proposals that rewrite several columns of a block at once.
+   339	The temperature follows a geometric schedule within each epoch; every second
+   340	epoch the weakest quarter of the population is overwritten by the elite and a
+   341	few slots re-initialised.  The proposal kernel is not symmetric and we claim
+   342	no convergence guarantee.  When the incumbent covers every facet, facets are
+   343	partitioned (each to the first chain covering it), empty domains discarded,
+   344	chains reduced, and the system verified map by map, link by link, facet by
+   345	facet; the output is a certificate.  Algorithm~\ref{alg:anneal} gives the loop.
+   346	
+   347	\begin{algorithm}[H]
+   348	\caption{\textsc{ChainAnneal}($K$, $k$, $c_{\max}$; $S$, $\beta$, $\gamma$,
+   349	$p_{\mathrm{track}}$).}
+   350	\label{alg:anneal}
+   351	\begin{algorithmic}[1]
+   352	\State initialise $S$ states by random sweeps from $\pi_1$ to $\pi_2$;
+   353	$\mathcal C^*\gets$ incumbent (highest coverage)
+   354	\For{epoch $=1,2,\dots$}
+   355	\ForAll{states, in parallel on the GPU}
+   356	\State $M$ Metropolis steps at temperature $T_0\to T_1$: pick a chain $j$
+   357	and a vertex $w$, propose a new value at one position or over a block of
+   358	$2$--$8$ positions (copied from a neighbour w.p.\ $1/2$, else fresh), accept
+   359	w.p.\ $\min\{1,e^{-\Delta E/T}\}$
+   360	\EndFor
+   361	\State update $\mathcal C^*$ by unweighted coverage
+   362	\If{$\mathcal C^*$ covers every facet}
+   363	\State partition facets to chains, discard empty domains, reduce each chain
+   364	\cite[Alg.~2]{OLGB21}, verify; \Return the certificate ($\SCst\le k-1$)
+   365	\EndIf
+   366	\State every second epoch: overwrite the weakest quarter with the elite,
+   367	re-initialise a few slots
+   368	\EndFor
+   369	\end{algorithmic}
+   370	\end{algorithm}
+   371	
+   372	\paragraph{Ladders.}  A \emph{warm} rung initialises half the population
+   373	from the previous incumbent (chains reduced on their domains and padded with
+   374	$\pi_2$); a \emph{guided} rung additionally raises the weight of facets the
+   375	incumbent misses by $g$ after each epoch (capped at $g_{\max}$, decaying
+   376	towards $1$ by a factor $0.7$).  Rungs pay a fixed overhead
+   377	$\tau\approx40$\,s and their gain is front-loaded (an empirical fit on the
+   378	dodecahedron gives $\Delta\mathrm{cov}(t)\approx c\,t^{0.8}$), so coverage
+   379	per GPU-hour peaks at rungs of about $4\tau\approx2.7$\,min.  The surface
+   380	campaigns also used a \emph{$k$-descent} ladder: a complete $k$-cover seeds
+   381	the $(k{-}1)$-search by keeping its $k-1$ largest domains
+   382	(Section~\ref{sec:descent}).
+   383	
+   384	\begin{table}[H]
+   385	\centering\footnotesize
+   386	\setlength{\tabcolsep}{3.5pt}
+   387	\begin{tabular}{@{}llr@{\hspace{8pt}}crl>{\raggedright\arraybackslash}p{3.1cm}@{}}
+   388	\toprule
+   389	target & $K$ & facets & $k$ & coverage & wall time & certified domains \\
+   390	\midrule
+   391	$S^1$ & $\partial\Delta^2$ & $18$ & $2$ & $18/18$ & $7.9$\,s & $9+9$; $\SCst=1=\TC$\\
+   392	$S^2$ & $\partial\Delta^3$ & $96$ & $3$ & $96/96$ & $22$\,s & $54+29+13$; $\SCst=2=\TC$\\
+   393	$S^3$ & $\partial\Delta^4$ & $500$ & $3$ & $500/500$ & $153$\,s & $309+130+61$; $\SCst\le2$\\
+   394	$S^4$ & $\partial\Delta^5$ & $2520$ & $3$ & $2520/2520$ & $13$\,min & $1634+653+233$; $\SCst=2=\TC$\\
+   395	$S^5$ & $\partial\Delta^6$ & $12348$ & $3$ & $12348/12348$ & $34$\,min & $7061+4239+1048$; $\SCst\le2$\\
+   396	$S^6$ & $\partial\Delta^7$ & $59136$ & $3$ & $59136/59136$ & ${\approx}2.5$\,h$^\S$ & $44909+11451+2776$; $\SCst=2=\TC$\\
+   397	\midrule
+   398	$S^1\vee S^1$ & wedge & $50$ & $3$ & $50/50$ & $41$\,s & $18+16+16$; $\SCst=2$\\
+   399	$S^2$ & cube boundary & $864$ & $3$ & $864/864$ & ${\approx}24$\,min$^\dagger$ & $482+236+146$; $\SCst=2=\TC$\\
+   400	M\"obius & $K_M$ & $150$ & $4$ & $150/150$ & $17$\,s$^\ddagger$ & $54+37+34+25$; $\SCst\le3$\\
+   401	\midrule
+   402	$S^2$ & $\partial\Delta^3$ & $96$ & $2$ & $84/96$ & plateau & two-rectangle value\\
+   403	$S^3$ & $\partial\Delta^4$ & $500$ & $2$ & $460/500$ & plateau & two-rectangle value ($8$ runs)\\
+   404	$S^4$ & $\partial\Delta^5$ & $2520$ & $2$ & $2380/2520$ & $12$\,min & two-rectangle value\\
+   405	\bottomrule
+   406	\end{tabular}
+   407	\caption{Chain-first annealer on one Tesla T4 unless noted; $k$ chains
+   408	export at most $k$ nonempty domains.  Parameters: $c_{\max}=20$--$40$,
+   409	$S=4096$ (circle $1024$), $5000$--$20000$ moves per epoch, $\beta=5$,
+   410	$\gamma=0.5$, $p_{\mathrm{track}}=0.3$ (M\"obius: $\beta=1$,
+   411	$p_{\mathrm{track}}=0.5$).  $^\dagger$Three rungs: cold $303$\,s
+   412	($662/864$), warm $814$\,s ($820$), guided $304$\,s (complete); a guided
+   413	cold rung alone stalled at $858$.  $^\ddagger$Warm from a $k=5$ cover
+   414	($36$\,s); eight $k=3$ runs stalled at $148/150$ (Section~\ref{sec:stall}).
+   415	$^\S$Eight-rung ladder on an RTX PRO 6000 ($S=64$ cold, $S=256$ guided).  The
+   416	$k=2$ plateaus stop at the coverage of the best two rectangles; the domains
+   417	realising them are often not rectangles.}
+   418	\label{tab:annealer}
+   419	\end{table}
+   420	
+   421	\paragraph{The dodecahedron.}  On the dodecahedron boundary ($20$
+   422	vertices, $36$ triangles, $7776$ product facets, simplex density $3.2\%$,
+   423	dual diameter $7$) a $20$-hour campaign at $k=3$ (five warm escalations of
+   424	up to an hour, then $172$ rungs of $2.5$\,min over $12$ GPU-hours) rose from
+   425	$644$ to $2602$ facets ($33.5\%$) with mean gain per rung falling from $11.7$
+   426	to below $1$.  No cover below $\rho=36$ is known; the star bound $\SCst\le35$
+   427	stands.
+   428	
+   429	\section{Star-seeded descents on the surfaces}\label{sec:descent}
+   430	
+   431	The surface campaigns ran \texttt{annealer\_stretch.py} ($\beta=5$,
+   432	$\gamma=0.1$, $c_{\max}=40$, $S=4096$, $5000$ steps per epoch, seed $8233$
+   433	unless stated) with the $k$-descent ladder.  Table~\ref{tab:descent} records
+   434	first covers, descents and first stalls.  The cold first cover was the stage
+   435	that did not scale ($2$\,h on the Klein bottle; cold runs on the
+   436	hemi-octahedron and hemi-dodecahedron ended without a cover); the star cover
+   437	replaces it: the hemi-dodecahedron star-seeded at $k=14$ covered in
+   438	$6689$\,s where cold runs at $k=15,20,30$ had not after $3521$, $14673$ and
+   439	$2863$\,s, and the icosahedron descended from the $24$-domain star cover to a
+   440	verified $5$-domain cover in $17.9$\,h of rungs, every rung from $k=23$ to
+   441	$k=5$ closing (the $k=5$ rung after a warm continuation of a $2395/2400$
+   442	stall).  Single seeds, one lineage per complex: these are recorded
+   443	observations, not controlled comparisons.
+   444	
+   445	\begin{table}[H]
+   446	\centering\footnotesize
+   447	\setlength{\tabcolsep}{3pt}
+   448	\begin{tabular}{@{}l r>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}p{2.4cm}@{}}
+   449	\toprule
+   450	complex ($|K{\times}K|$) & $\rho$ & first cover & descent (wall) & lowest verified & first stall \\
+   451	\midrule
+   452	hemi-icosahedron ($600$) & $6$ & cold $k{=}11$: $679$\,s & $k{=}11\to6$ ($0.8$\,h) & $6$ domains & $k{=}5$: $540$--$544/600$\\
+   453	hemicube ($864$) & $7$ & cold $k{=}20$: $2470$\,s & $k{=}20\to7$ ($2.0$\,h) & $7$ & $k{=}6$: $836/864$\\
+   454	Klein bottle ($1536$) & $12$ & cold $k{=}15$: $7075$\,s & $k{=}15\to10$ ($4.3$\,h) & $10$ & $k{=}9$: $1494/1536$\\
+   455	hemi-octahedron ($1536$) & $9$ & star-seeded $k{=}8$: $6298$\,s & --- & $8$ & $k{=}7$: $1432/1536$ (log)\\
+   456	hemi-dodecahedron ($1944$) & $15$ & star-seeded $k{=}14$: $6689$\,s & $k{=}14\to7$ ($12.3$\,h) & $7$ & $k{=}6$: $1922/1944$\\
+   457	icosahedron ($2400$) & $24$ & star-seeded $k{=}23$: $1545$\,s & $k{=}23\to5$ ($17.9$\,h) & $5$; then $4$ (Section~\ref{sec:exact}) & $k{=}4$: $2376/2400$ ($3$ runs)\\
+   458	dodecahedron ($7776$) & $36$ & none below $\rho$ & --- & star only & $k{=}3$: $2602/7776$\\
+   459	Cs\'asz\'ar torus ($1176$) & $11$ & none below $\rho$ & --- & star only & $k{=}11$ cold: $563/1176$\\
+   460	\bottomrule
+   461	\end{tabular}
+   462	\caption{First covers, descents and first stalls.  Sources:
+   463	\texttt{results/rp2\_k11}\dots\texttt{rp2\_k6},
+   464	\texttt{hemicube\_k20}\dots\texttt{k7}, \texttt{klein\_k15\_8233\_v2}\dots\texttt{klein\_k10},
+   465	\texttt{hemi\_octa\_k8}, \texttt{hemi\_dodeca\_k14}\dots\texttt{k7},
+   466	\texttt{icosa\_k23}\dots\texttt{icosa\_k5\_v2}; stalls in \texttt{rp2\_k5\_*},
+   467	\texttt{hemicube\_k6\_v2}, \texttt{klein\_k9\_v4}, \texttt{hemi\_dodeca\_k6\_v2},
+   468	\texttt{icosa\_k4\_v3}, \texttt{dodeca\_*}.  A stall is the best coverage of
+   469	the recorded runs at that $k$; Section~\ref{sec:stall} decides which stalls
+   470	are obstructions.}
+   471	\label{tab:descent}
+   472	\end{table}
+   473	
+   474	\section{Lower bounds for chains of every length: rigid subcomplexes}\label{sec:rigid}
+   475	
+   476	A failed search, and even a solver infeasibility for chains of at most $L$
+   477	links, says nothing about longer chains.  The bounds of this section have no
+   478	such defect.  Proofs omitted here are in the companion note \cite{PM26b}.
+   479	
+   480	\begin{definition}\label{def:rigid}
+   481	A subcomplex $Z\subseteq K\times K$ is \emph{rigid} if $\pi_1|_Z$ and
+   482	$\pi_2|_Z$ are joined by no contiguity chain of simplicial maps $Z\to K$, of
+   483	any length; equivalently, $Z$ is not a contiguity domain.  For a family
+   484	$\mathcal Z$ of subcomplexes, a \emph{$\mathcal Z$-avoiding $k$-cover} is a
+   485	family $\mathcal F_1,\dots,\mathcal F_k$ of sets of facets of $K\times K$
+   486	covering all facets such that no $\gen{\mathcal F_j}$ contains a member of
+   487	$\mathcal Z$; $\chi(\mathcal Z)$ is the least such $k$.
+   488	\end{definition}
+   489	
+   490	\begin{theo}[rigid-subcomplex bound]\label{thm:bound}
+   491	If $\mathcal Z$ is a family of rigid subcomplexes then $\SCst(K)+1\ge\chi(\mathcal Z)$.
+   492	Deciding whether a $\mathcal Z$-avoiding $k$-cover exists is a finite SAT
+   493	instance (variables ``facet $f$ in class $j$'' and ``simplex $z$ absent from
+   494	class $j$'').  For $r\ge|V|^2$ the family of all rigid subcomplexes with at
+   495	most $r$ vertices gives $\chi=\SCst(K)+1$ exactly.
+   496	\end{theo}
+   497	
+   498	\begin{proof}
+   499	The facet classes of a $k$-cover (Section~\ref{sec:back}) generate domains,
+   500	and by heredity a domain contains no rigid subcomplex.  Conversely, if no
+   501	class contains any rigid subcomplex, each class is itself a domain.
+   502	\end{proof}
+   503	
+   504	\subsection{Source 1: hollow triangles with mismatched winding}
+   505	
+   506	For a $\Zt$-valued $1$-cocycle $u$ of $K$ and a closed walk $f:C_m\to K$,
+   507	let $w_u(f)=\sum_i u(f(y_i)f(y_{i+1}))$.  Contiguous maps $C_m\to K$ have the
+   508	same winding (add the cocycle relation on the two triangles $a,b,b'$ and
+   509	$a,a',b'$ of each contiguity square $\{a,b,a',b'\}$ and sum over the cycle).
+   510	Hence a hollow triangle $Z\subseteq K\times K$ (three pairwise comparable
+   511	grid points whose pairs are simplices and whose triple is not) is rigid as
+   512	soon as $w_u(\pi_1\circ Z)\ne w_u(\pi_2\circ Z)$; the basic case is the
+   513	\emph{slice} $\tau\times\{c\}$ over an \emph{essential empty triangle}
+   514	$\tau$ (three edges of $K$, not a face, with $u(\partial\tau)=1$), where
+   515	$\pi_1$ winds and $\pi_2$ is constant.  More generally, a closed walk
+   516	$Z$ in the $1$-skeleton of $K\times K$ is rigid whenever its two projected
+   517	walks lie in different \emph{contiguity classes} of maps $C_m\to K$; we
+   518	compute these classes exactly (union--find over all $|V|^m$ maps).  They
+   519	are finer than homotopy: the $3$-walks of the Klein bottle fall into $11$
+   520	classes but its $4$-walks into $6$, the torus separates the two integral
+   521	windings ($7$ classes of $3$-walks), the hemi-octahedron has $25$ classes of
+   522	$3$-walks and $2$ of $4$-walks, while the hemi-icosahedron has exactly $2$
+   523	classes (the $\Zt$ winding) for every length $3$ to $6$ and the icosahedron
+   524	and cube boundaries have a single class for every length up to $5$ and $6$:
+   525	no rigid short cycle exists there.
+   526	
+   527	\subsection{Source 2: rigid graphs over minimal complexes}
+   528	
+   529	A vertex $v$ is \emph{dominated} if some $v'\ne v$ lies in every facet
+   530	containing $v$; $K$ has no dominated vertex iff
+   531	$\bigcap\{\sigma\text{ facet}:v\in\sigma\}=\{v\}$ for all $v$.  Such
+   532	complexes are the \emph{minimal} complexes of Barmak--Minian \cite{BM12}.
+   533	Every closed surface triangulation has no dominated vertex (the facets at $v$
+   534	are the triangles around the link cycle of $v$, of length $\ge3$), nor has
+   535	$\partial\Delta^{n+1}$ nor the five-vertex M\"obius band; more generally a
+   536	complex without free faces has none, since deleting a dominated vertex is a
+   537	strong collapse.
+   538	
+   539	\begin{lemma}\label{lem:idalone}
+   540	If $K$ has no dominated vertex and $\varphi:K\to K$ is simplicial and
+   541	contiguous to $\mathrm{id}_K$, then $\varphi=\mathrm{id}_K$.
+   542	\end{lemma}
+   543	
+   544	\begin{proof}
+   545	For a facet $\sigma$, $\sigma\cup\varphi(\sigma)\in K$ and $\sigma$ is
+   546	maximal, so $\varphi(\sigma)\subseteq\sigma$; hence
+   547	$\varphi(v)\in\bigcap_{\sigma\ni v}\sigma=\{v\}$.
+   548	\end{proof}
+   549	
+   550	\begin{theo}[rigid graphs]\label{thm:graphs}
+   551	Let $K$ have no dominated vertex and let $w:V\to V$ be non-decreasing for
+   552	the vertex order and simplicial ($w(\sigma)\in K$ for all $\sigma\in K$),
+   553	with $w\ne\mathrm{id}$.  Then
+   554	\[
+   555	\Gamma_w=\bigl\{\{(v,w(v)):v\in\sigma\}:\sigma\in K\bigr\}
+   556	\]
+   557	is a subcomplex of $K\times K$, $\pi_1|_{\Gamma_w}$ is an isomorphism onto
+   558	$K$ under which $\pi_2|_{\Gamma_w}$ becomes $w$, and $\Gamma_w$ is rigid.
+   559	The same holds for the transpose $\Gamma_w^{\mathsf T}=\{\{(w(v),v):v\in\sigma\}\}$.
+   560	\end{theo}
+   561	
+   562	\begin{proof}
+   563	For $\sigma\in K$, $S_\sigma=\{(v,w(v)):v\in\sigma\}$ is a chain because $w$
+   564	is non-decreasing, with $\pi_1(S_\sigma)=\sigma\in K$ and
+   565	$\pi_2(S_\sigma)=w(\sigma)\in K$ because $w$ is simplicial; so $S_\sigma$ is a
+   566	simplex of $K\times K$, and $S_\tau\subseteq S_\sigma$ for $\tau\subseteq\sigma$.
+   567	The bijection $(v,w(v))\mapsto v$ carries $S_\sigma$ to $\sigma$, hence is an
+   568	isomorphism $\Gamma_w\to K$ under which $\pi_1$ becomes $\mathrm{id}_K$ and
+   569	$\pi_2$ becomes $w$.  A contiguity chain
+   570	$\pi_1|_{\Gamma_w}=\psi_0\sim\cdots\sim\psi_L=\pi_2|_{\Gamma_w}$ therefore
+   571	becomes a chain $\mathrm{id}=\varphi_0\sim\varphi_1\sim\cdots\sim\varphi_L=w$
+   572	of simplicial maps $K\to K$; by Lemma~\ref{lem:idalone} and induction every
+   573	$\varphi_i=\mathrm{id}$, so $w=\mathrm{id}$, a contradiction.  For the
+   574	transpose read the chain backwards.
+   575	\end{proof}
+   576	
+   577	\begin{remark}\label{rem:graphs}
+   578	(a) For $K=\partial\Delta^{n+1}$ every non-decreasing $w\ne\mathrm{id}$ is
+   579	simplicial (it is not onto, so proper subsets go to proper subsets) and
+   580	$\Gamma_w$ is the hollow sphere $Z_w$ of \cite{PM26b}; Theorem~\ref{thm:graphs}
+   581	extends those rigid spheres to every closed surface.  (b) Constants $w\equiv c$
+   582	give $\Gamma_c=K\times\{c\}$: no domain contains a full row or column of
+   583	$K\times K$.  (c) A contractible complex without free faces (a dunce-hat
+   584	triangulation) has $K\times\{c\}$ rigid although $\pi_1$ and $\pi_2$ are
+   585	homotopic there, so $\SCst(K)\ge1>0=\TC$: the rigidity is combinatorial.  On
+   586	the complexes of this paper, however, every $\Gamma_w$ has even mod-$2$
+   587	degree or acts non-trivially on $H^1(K;\Zt)$, so it is also homotopically
+   588	rigid (checked: no exception among $3891$ maps on the icosahedron, $597$ on
+   589	the Klein bottle, $181$ on the hemi-icosahedron).  (d) We verified by brute
+   590	force that $\mathrm{id}$ is alone in its contiguity class on all eleven
+   591	complexes of Table~\ref{tab:rho}, while a cone or a path has $27$ or $4$
+   592	maps contiguous to the identity.
+   593	\end{remark}
+   594	
+   595	\subsection{The bounds}
+   596	
+   597	For each complex we built the family $\mathcal Z$ of all rigid closed walks
+   598	of length $\le4$ (classes computed exactly) together with all $\Gamma_w$ and
+   599	transposes, and decided the avoidance instances with CaDiCaL
+   600	(\texttt{scripts/rigid\_analysis/rigid.py}).  Table~\ref{tab:floors} gives
+   601	the results; an UNSAT row is a theorem for chains of every length.
+   602	
+   603	\begin{table}[H]
+   604	\centering\footnotesize
+   605	\setlength{\tabcolsep}{4pt}
+   606	\setlength{\tabcolsep}{3pt}
+   607	\begin{tabular}{@{}lrrrrcc@{}}
+   608	\toprule
+   609	$K$ & rigid walks & rigid graphs & $\TC{+}1$ & floor & UNSAT at $k$ & SAT at $k$ \\
+   610	\midrule
+   611	M\"obius band $K_M$ & $4\,684$ & $150$ & $2$ & $\mathbf 3$ & $2$ & $3$ \\
+   612	$\partial\Delta^4$ ($S^3$) & $0$ & $250$ & $2$ & $\mathbf 3$ & $2$ & $3$ \\
+   613	hemi-icosahedron & $19\,214$ & $362$ & $4$ & $\mathbf 5$ & $4$ ($28$\,s) & $5$ ($540$\,s) \\
+   614	hemicube & $29\,216$ & $900$ & $4$ & $\mathbf 5$ & $4$ ($486$\,s) & $5$ ($411$\,s) \\
+   615	Klein bottle & $94\,540$ & $1\,194$ & $5$ & $5$ & $4$ ($911$\,s) & $5$: undecided \\
+   616	Cs\'asz\'ar torus & $87\,204$ & $686$ & $3$ & $\mathbf 4$ & $3$ & $4$ \\
+   617	hemi-octahedron & $30\,922$ & $2\,056$ & $4$ & $4$ & $3$ & $4$ ($1476$\,s) \\
+   618	hemi-dodecahedron & $37\,966$ & $2\,042$ & $4$ & $4$ & $3$ & $4$ \\
+   619	cube, icosahedron & $0$ & $844$, $7\,782$ & $3$ & $2$ & --- & $2$ \\
+   620	\bottomrule
+   621	\end{tabular}
+   622	\caption{Chain-length-free floors from Theorem~\ref{thm:bound} with the
+   623	families of Sources 1 and 2 (distinct edge sets of rigid walks of length
+   624	$\le4$; rigid graphs with transposes); ``floor'' is in domains, and the best
+   625	known covers are in Table~\ref{tab:surfaces}.  Bold floors exceed $\TC+1$.  The
+   626	family proves nothing on the two flag triangulations of $S^2$.  For
+   627	$\partial\Delta^{n+1}$ the note \cite{PM26b} decides the rigid-sphere family
+   628	at $k=2$: UNSAT for $n=3,5,7,9$ (six, six, three and two solvers agreeing).}
+   629	\label{tab:floors}
+   630	\end{table}
+   631	
+   632	\begin{theo}[computer-assisted]\label{thm:floors}
+   633	At subdivision level $0$:
+   634	$\SCst(\partial\Delta^{n+1})=2>1=\TC(S^n)$ for $n=3,5,7,9$;
+   635	$\SCst(K_M)=2>1=\TC$ for the five-vertex M\"obius band (a hand proof is in
+   636	\cite{PM26b});
+   637	$3\le\SCst(\text{Cs\'asz\'ar torus})\le10$ with $\TC=2$;
+   638	$4\le\SCst(\text{hemi-icosahedron})\le5$ and $4\le\SCst(\text{hemicube})\le6$
+   639	with $\TC(\mathbb{RP}^2)=3$ \cite{FTY03};
+   640	$4\le\SCst(\text{Klein})\le9$ with $\TC=4$ \cite{CV17}.
+   641	\end{theo}
+   642	
+   643	\begin{proof}
+   644	Lower bounds: Table~\ref{tab:floors} and Theorem~\ref{thm:bound}, the
+   645	families being rigid by the winding argument and Theorem~\ref{thm:graphs}.
+   646	Upper bounds: Corollary~\ref{cor:rho} for the spheres, the certificates of
+   647	Tables~\ref{tab:annealer}, \ref{tab:descent} and~\ref{tab:surfaces}, and the
+   648	star cover for the torus.
+   649	\end{proof}
+   650	
+   651	The first statement upgrades the solver result of Section~\ref{sec:sat}
+   652	(no two-domain cover of $\partial\Delta^4$ with chains of at most $48$
+   653	links) to an unconditional one, and the M\"obius value, previously
+   654	conditional on chains of at most $8$ links \cite{PM26}, is now
+   655	unconditional.  For the hemi-icosahedron the full $H^1$-cycle relaxation
+   656	(every class free of winding cycles of any length,
+   657	\texttt{scripts/relaxation/h1cegar.py}) is also satisfiable at $k=5$, so no
+   658	winding argument can exclude a five-domain cover; whether one exists is open
+   659	(Section~\ref{sec:exact}).
+   660	
+   661	\section{Anatomy of a stall}\label{sec:stall}
+   662	
+   663	The families of Section~\ref{sec:rigid} decide whether a stalled state can
+   664	be extended.  For a state with domains $D_1,\dots,D_k$ and uncovered facets
+   665	$L$, call $f\in L$ \emph{dead} if $D_j\cup\{f\}$ contains a rigid subcomplex
+   666	for every $j$: then no chain of any length covers $D_j\cup\{f\}$, and the
+   667	state cannot gain $f$ without first losing facets.
+   668	
+   669	\begin{theo}[maximal rectangles; computer-verified]\label{thm:maximal}
+   670	Let $K$ be the hemi-icosahedron, the five-vertex M\"obius band or the
+   671	Cs\'asz\'ar torus.  For every vertex pair $(v,w)$ and every facet
+   672	$f\notin D(v,w)$, the subcomplex generated by $D(v,w)\cup\{f\}$ contains a
+   673	hollow triangle whose two projected $3$-walks lie in different contiguity
+   674	classes of maps $C_3\to K$.  Hence every star rectangle $D(v,w)$ is a
+   675	\emph{maximal} contiguity domain: no domain of any cover properly contains it.
+   676	\end{theo}
+   677	
+   678	\begin{proof}
+   679	$36\cdot450$, $25\cdot96$ and $49\cdot960$ explicit witnesses
+   680	(\texttt{scripts/rigid\_analysis/}\allowbreak\texttt{certificates/}\allowbreak\texttt{maximal\_rectangles\_*.json}),
+   681	each re-verified independently: every edge of the triangle lies in a facet of
+   682	$D(v,w)\cup\{f\}$, and the two walks are in different classes, the classes
+   683	recomputed by brute force from the definition of contiguity ($2$, $3$ and $7$
+   684	classes).  Each witness is a hand proof by the winding argument: on the
+   685	hemi-icosahedron, for $D(1,1)$ and the facet over $(\{0,4,5\},\{2,3,5\})$,
+   686	the points $(0,0),(0,2),(5,5)$ span a hollow triangle whose $\pi_1$-walk
+   687	$0,0,5$ has winding $0$ and whose $\pi_2$-walk $0,2,5$ is the essential empty
+   688	triangle $\{0,2,5\}$.  Rigidity passes to supersets by heredity.
+   689	\end{proof}
+   690	
+   691	On the hemicube $16$ of $49$ rectangles are maximal, on the Klein bottle $4$
+   692	of $64$.  Theorem~\ref{thm:maximal} is the \emph{product-family trap}: the
+   693	rectangle chains $\pi_1\sim c_v\sim\pi_2$ carry no defect penalty, so the
+   694	annealer is drawn to the rectangle family, and once there no single-chain
+   695	move of any width can gain a facet.  The hemi-icosahedron plateau at
+   696	$k=\rho-1=5$ ($540/600$: five diagonal rectangles, the $60$ private facets of
+   697	the sixth missing) is therefore a strict local maximum of coverage under all
+   698	single-chain moves.
+   699	
+   700	\begin{table}[H]
+   701	\centering\footnotesize
+   702	\setlength{\tabcolsep}{3.5pt}
+   703	\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.3cm}crrr>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{2.9cm}@{}}
+   704	\toprule
+   705	state & $k$ & covered & $|L|$ & dead & witnesses & exact completion \\
+   706	\midrule
+   707	\texttt{rp2\_k5\_hybrid} & $5$ & $540/600$ & $60$ & $60/60$ & hollow triangles & none ($L\le12$)\\
+   708	\texttt{rp2\_k5\_from\_k6\_\dots7232} & $5$ & $544/600$ & $56$ & $54/56$ & hollow triangles & none\\
+   709	\texttt{rp2\_k3\_cold} & $3$ & $398/600$ & $202$ & $200/202$ & hollow triangles & ---\\
+   710	\texttt{hemicube\_k6\_v2} & $6$ & $836/864$ & $28$ & $27/28$ & hollow triangles & none\\
+   711	\texttt{klein\_k9\_v4} & $9$ & $1494/1536$ & $42$ & $41/42$ & $3$-walks, one $4$-walk & none\\
+   712	\texttt{klein\_k8\_r1} & $8$ & $1483/1536$ & $53$ & $53/53$ & $3$-, $4$-walks & ---\\
+   713	\texttt{hemi\_dodeca\_k6\_v2} & $6$ & $1922/1944$ & $22$ & $6/22$ & $3$-walks & none (doors in four domains)\\
+   714	\texttt{mobius\_seed\_999} & $3$ & $148/150$ & $2$ & $0/2$ & --- & none\\
+   715	\texttt{mobius\_k3\_cold\_s4}, \texttt{\dots\_stretch\_from\_149} & $3$ & $149/150$ & $1$ & $0/1$ & --- & \textbf{found} ($8$ links)\\
+   716	\texttt{s3\_k2\_v2\_point}, \texttt{s3\_k2\_A}, \texttt{s3\_k2\_v2\_track} & $2$ & $460/500$ & $40$ & $40/40$ & rigid spheres & none ($L\le8$)\\
+   717	\texttt{icosa\_k4\_v3} & $4$ & $2376/2400$ & $24$ & $0/24$ & --- & \textbf{found} ($8$ links): \texttt{icosa\_k4\_exact}\\
+   718	\bottomrule
+   719	\end{tabular}
+   720	\caption{Door audit of the stalled states (\texttt{rigid.py audit}):
+   721	``dead'' counts uncovered facets whose addition to \emph{every} domain
+   722	closes a rigid subcomplex of the family of Table~\ref{tab:floors}; the full
+   723	mod-$2$ cohomological balance test of \cite{PM26b} agrees on every row where
+   724	it was run.  The last column is the exact decision of
+   725	Section~\ref{sec:exact} for $D_j\cup L$ over all $j$.}
+   726	\label{tab:audit}
+   727	\end{table}
+   728	
+   729	Table~\ref{tab:audit} separates the stalls into two kinds.  On the
+   730	hemi-icosahedron, the hemicube, the Klein bottle and $\partial\Delta^4$ the
+   731	states are \emph{rigid-closed}: (almost) every door is shut by a hollow
+   732	triangle or a rigid sphere, the state is a dead end of any search, and only
+   733	a re-partition of the domains can continue.  On the icosahedron, the
+   734	hemi-dodecahedron and the M\"obius $149$-states the doors are \emph{open}:
+   735	no known obstruction forbids the extension, and the exact method of the next
+   736	section settles what the annealer could not.
+   737	
+   738	\section{Exact methods}\label{sec:exact}
+   739	
+   740	\paragraph{Deciding a single domain.}  Whether a facet set $D$ admits a
+   741	chain of at most $L$ links is a SAT instance: one-hot variables for the
+   742	$L-1$ interior maps on the grid points of $D$, and for every facet and link a
+   743	set of ``value present'' variables on which every minimal non-face of $K$
+   744	(non-edges, empty triangles, and for $\partial\Delta^{n+1}$ the vertex set)
+   745	is forbidden (\texttt{scripts/rigid\_analysis/domain\_chain\_sat.py}).
+   746	Padding by $\pi_2$ makes ``no chain of exactly $L$ links'' equivalent to
+   747	``none of at most $L$''.  Instances with up to $1\,000$ facets and $L=12$
+   748	solve in under a second; the encoder reproduces every recorded domain and
+   749	every rigid witness of Theorem~\ref{thm:maximal} (UNSAT for all tested $L$).
+   750	
+   751	\paragraph{Completing a stall.}  For each domain $D_j$ of a stalled state we
+   752	ask whether $D_j\cup L$ is a domain.  On \texttt{icosa\_k4\_v3} the answer is
+   753	yes for the domain of $744$ facets at $L=8$ (and no for the smallest domain
+   754	at $L\le12$); the system of the three untouched chains and the new one is a
+   755	verified cover.
+   756	
+   757	\begin{proposition}\label{prop:icosa}
+   758	$\SCst(\text{icosahedron boundary})\le3$, by the audited certificate
+   759	\texttt{results/icosa\_k4\_exact}: four domains of $819$, $728$, $629$ and
+   760	$224$ facets with chains of $8$, $9$, $7$, $6$ links.  Hence
+   761	$2\le\SCst(\text{icosahedron})\le3$.
+   762	\end{proposition}
+   763	
+   764	The same step completes both M\"obius $149$-states into $3$-covers (the
+   765	one domain with an open door absorbs the last facet with an $8$-link chain),
+   766	and fails, as it must, on every rigid-closed state of Table~\ref{tab:audit}.
+   767	The annealer's $k=4$ icosahedron plateau, reached by three runs of $200$
+   768	epochs each, was thus one chain away from completion; the completing chain
+   769	re-routes the whole domain and is not reachable by the local proposals, each
+   770	of which is uphill.
+   771	
+   772	\paragraph{A lazy exact cover solver.}  Combining the two halves gives a
+   773	solver for ``does $K\times K$ admit $k$ domains with chains of at most $L$
+   774	links'' (\texttt{scripts/rigid\_analysis/}\allowbreak\texttt{cegar\_cover.py}): an outer SAT
+   775	proposes $k$ (disjoint) facet classes avoiding the rigid families; the
+   776	single-domain decision checks each class; a non-domain class yields an unsat
+   777	core, minimised to a minimal non-domain facet set, which is learned as a
+   778	clause for every class.  SAT returns chains and writes an audited
+   779	certificate; UNSAT is a statement for chains of at most $L$ links, with the
+   780	learned sets as a re-checkable certificate.  It finds the three-domain
+   781	M\"obius cover in one second (the first proposal of the outer SAT is already
+   782	a cover) where the annealer stalled in eight runs, proves $k=2$ impossible
+   783	on $K_M$ and $\partial\Delta^4$ at once, and covers $\partial\Delta^3$ by
+   784	three domains in two seconds.  On the hemi-icosahedron at $k=5$, the
+   785	hemicube at $k=5$ and the icosahedron at $k=3$ it learns minimal non-domain
+   786	sets of $3$ to $25$ facets, smaller than any member of the hand-built
+   787	families, at several minutes per iteration (the outer SAT dominates); within
+   788	a two-hour budget each it reached $22$, $6$ and $17$ iterations with $290$,
+   789	$90$ and $153$ learned sets and no verdict, every proposed partition still
+   790	containing a non-domain class.  The learned sets are kept
+   791	(\texttt{certificates/learned\_*.json}) and seed later runs.  The solver is
+   792	strongest at finding covers; for
+   793	infeasibility its learned cuts are local, and on the cube boundary at $k=2$,
+   794	where $\TC(S^2)=2$ already forbids a cover, $83$ iterations and $498$
+   795	learned sets did not reach UNSAT in $38$ minutes.
+   796	
+   797	\section{CP-SAT on \texorpdfstring{$\partial\Delta^4$}{the 3-sphere model}}\label{sec:sat}
+   798	
+   799	Before the rigid-sphere argument we attacked $\partial\Delta^4$ at $k=2$
+   800	with a direct CP-SAT model (\texttt{paper-overleaf/paper/scs\_sat.py}): one
+   801	vertex-valued variable per grid vertex and interior map of each of $k$
+   802	chains, a facet covered by a chain when every link's image union lies in a
+   803	facet of $K$, every facet covered by some chain.  The encoding was validated
+   804	on $1100$ random chains against the annealer's defect counts, by
+   805	round-tripping five recorded covers, and by five solver controls in both
+   806	directions (\texttt{experiments/s3\_sat\_validation\_log.md}).  It returned
+   807	INFEASIBLE for $k=2$ at $L=4,5,8,12,16,24,32,40,48$ ($12$\,s to $1988$\,s,
+   808	\texttt{logs/sat\_ladder/}), a solver result for chains of at most $48$
+   809	links.  Theorem~\ref{thm:floors} now gives the unconditional statement, so
+   810	the \emph{compression} question, whether every domain of
+   811	$\partial\Delta^4\times\partial\Delta^4$ admits a chain of at most $48$
+   812	links, is no longer needed for $\SCst(\partial\Delta^4)=2$; we record that
+   813	every chainable domain we measured needs at most $4$ links.  The model does
+   814	not scale: for $\partial\Delta^6$ at $L=3,4$ and for $\mathbb{RP}^2$ at
+   815	$k=5$, $L=4$ it exhausted $5$--$6$\,GB without a verdict, which is why the
+   816	lazy solver of Section~\ref{sec:exact} decides one domain at a time.
+   817	
+   818	\section{Results}\label{sec:results}
+   819	
+   820	\begin{table}[H]
+   821	\centering\footnotesize
+   822	\setlength{\tabcolsep}{3pt}
+   823	\begin{tabular}{@{}lrrrcc>{\raggedright\arraybackslash}p{4.6cm}c@{}}
+   824	\toprule
+   825	complex & $|V|$ & $|K{\times}K|$ & $\rho$ & $\TC$ & floor & best certified $\SCst\le$ (source) & audit \\
+   826	\midrule
+   827	circle $\partial\Delta^2$ & $3$ & $18$ & $3$ & $1$ & $1$ & $1$ (\texttt{circle\_probe3}); $=\TC$ & yes\\
+   828	wedge $S^1\vee S^1$ & $4$ & $50$ & $4$ & $2$ & $2$ & $2$ (\texttt{wedge\_k3\_v2}); $=\TC$ & yes\\
+   829	$\partial\Delta^{n+1}$, $n=2,4,6$ & & & $3$ & $2$ & $2$ & $2$; $=\TC$ (Cor.~\ref{cor:rho}, certificates $n\le6$) & yes\\
+   830	$\partial\Delta^{n+1}$, $n=3,5,7,9$ & & & $3$ & $1$ & $\mathbf 2$ & $2$; $=\SCst>\TC$ (Thm.~\ref{thm:floors}) & yes ($n\le6$)\\
+   831	M\"obius band & $5$ & $150$ & $4$ & $1$ & $\mathbf 2$ & $2$ (\texttt{mobius\_k3\_sat}, \texttt{mobius\_k3\_cegar\_L8}); $=\SCst$ & yes\\
+   832	hemi-icosahedron & $6$ & $600$ & $6$ & $3$ & $\mathbf 4$ & $5$ (\texttt{rp2\_k6}) & yes\\
+   833	hemicube & $7$ & $864$ & $7$ & $3$ & $\mathbf 4$ & $6$ (\texttt{hemicube\_k7}) & internal\\
+   834	hemi-octahedron & $9$ & $1536$ & $9$ & $3$ & $3$ & $7$ (\texttt{hemi\_octa\_k8}) & internal\\
+   835	hemi-dodecahedron & $10$ & $1944$ & $15$ & $3$ & $3$ & $6$ (\texttt{hemi\_dodeca\_k7}) & internal\\
+   836	Klein bottle & $8$ & $1536$ & $12$ & $4$ & $4$ & $9$ (\texttt{klein\_k10}) & yes\\
+   837	Cs\'asz\'ar torus & $7$ & $1176$ & $11$ & $2$ & $\mathbf 3$ & $10$ (star cover) & yes\\
+   838	cube boundary & $8$ & $864$ & $8$ & $2$ & $2$ & $2$ (\texttt{cube\_k3\_guided}); $=\TC$ & yes\\
+   839	icosahedron boundary & $12$ & $2400$ & $24$ & $2$ & $2$ & $3$ (\texttt{icosa\_k4\_exact}) & yes\\
+   840	dodecahedron boundary & $20$ & $7776$ & $36$ & $2$ & $2$ & $35$ (star cover) & yes\\
+   841	\bottomrule
+   842	\end{tabular}
+   843	\caption{State of knowledge at level $0$.  ``floor'' is the best lower
+   844	bound on $\SCst$ (bold where it exceeds $\TC$: Theorem~\ref{thm:floors});
+   845	$\TC$ is reduced \cite{F03,FTY03,CV17}.  ``audit'': re-checked by
+   846	\texttt{src/independent\_check.py} for this paper; ``internal'': the auditor
+   847	cannot yet rebuild the complex (facet counts $864$, $1536$ and $1944$
+   848	collide with or are absent from its table), so only the search's own
+   849	verifier was run.}
+   850	\label{tab:surfaces}
+   851	\end{table}
+   852	
+   853	Four remarks.  \emph{Sharp values.}  $\SCst=\TC$ on the circle, the
+   854	wedge, the even spheres up to $S^6$ and the cube; $\SCst=\TC+1$ on the
+   855	odd spheres $S^3,S^5,S^7,S^9$ and on the M\"obius band, the level-$0$ gap
+   856	being genuine and chain-length-free.  \emph{Three triangulations of
+   857	$S^2$} behave differently: $\partial\Delta^3$ and the cube are pinned at
+   858	$2$, the icosahedron is bracketed $2\le\SCst\le3$, and $\rho$ runs
+   859	$3,8,24$.  \emph{Prediction became quantitative}: rectangle arithmetic
+   860	predicted the two-chain plateaus $460=23\cdot20$ on $\partial\Delta^4$ and
+   861	$2380=34\cdot70$ on $\partial\Delta^5$, both observed, and
+   862	Theorem~\ref{thm:maximal} now explains why rectangle-shaped fronts freeze.
+   863	\emph{Where the method is blind.}  On the hemi-octahedron and the
+   864	hemi-dodecahedron the rigid families add nothing to $\TC$ and the best
+   865	covers ($8$ and $7$ domains) are far above the floor ($4$); on the torus
+   866	no cover below $\rho=11$ is known although the floor is $4$.
+   867	
+   868	\section{Certificates, auditing, reproduction}\label{sec:repro}
+   869	
+   870	Every cover reported is discharged as data: chains are replayed
+   871	deterministically, reduced by \cite[Alg.~2]{OLGB21}, and asserted to connect
+   872	the two projections through pairwise contiguous simplicial maps over every
+   873	facet of every domain (\texttt{cover.txt}, \texttt{planners.txt},
+   874	\texttt{summary.json}).  An independent auditor
+   875	(\texttt{src/independent\_check.py}), a pure-Python program that rebuilds
+   876	each triangulation from its facet list and shares no code with the search,
+   877	re-runs every check and exits nonzero on any discrepancy.  It verifies
+   878	$59$ archived covers: the star covers of all complexes of
+   879	Table~\ref{tab:rho} except the three subdivided models of $\mathbb{RP}^2$
+   880	(up to $\partial\Delta^9$, $1\,287\,000$ facets), the whole icosahedron
+   881	ladder (the $24$-domain seed, $k=23,\dots,5$ and \texttt{icosa\_k4\_exact}),
+   882	the hemi-icosahedron and Klein rungs, the M\"obius certificates and the
+   883	first-phase certificates of Table~\ref{tab:annealer}
+   884	(\texttt{audit/verify\_all.py --check} in the certificates repository, which
+   885	also checks a hash manifest).  The hemicube, hemi-octahedron and
+   886	hemi-dodecahedron covers pass only the internal verifier
+   887	(Table~\ref{tab:surfaces}); they are archived and hashed separately.
+   888	
+   889	Computer-assisted theorems rest on three kinds of artefact: SAT instances
+   890	built from proved rigid families (\texttt{rigid.py bound}, logs in \texttt{scripts/rigid\_analysis/}\allowbreak\texttt{certificates/}\allowbreak\texttt{bound\_*.txt}; the rigid-sphere instances of \cite{PM26b}); witness lists re-verified from the definitions
+   891	(\texttt{maximal\_rectangles\_*.json}); and single-domain decisions, each
+   892	re-checkable in seconds.  The CP-SAT infeasibilities of Section~\ref{sec:sat}
+   893	are solver outputs without proof logs and are labelled as such.
+   894	
+   895	Source code (annealer, star cover, rigid-subcomplex tools, exact solvers,
+   896	auditor) is at
+   897	\begin{center}\url{https://github.com/MiguelPerezI/chain-first-annealer}\end{center}
+   898	and the archived certificates at
+   899	\begin{center}\url{https://github.com/MiguelPerezI/simplicial-complexity-certificates}\end{center}
+   900	Every cover cited in this paper is in the certificates archive; the
+   901	rigid-analysis certificates, logs and stalled states are in
+   902	\texttt{opti/scripts/rigid\_analysis/}, \texttt{opti/results/} and
+   903	\texttt{opti/experiments/} of the source repository.  The versions described
+   904	here carry the tag \texttt{arxiv-v1} in both repositories.
+   905	All annealer runs except $S^6$ used one Tesla T4; wall times are single-run
+   906	observations.  The rigid-analysis and exact computations ran on a four-core
+   907	laptop CPU.
+   908	
+   909	\section{Concluding remarks}\label{sec:concl}
+   910	
+   911	The expensive object turned out to be the wrong object twice, and the
+   912	missing object once.  The randomised greedy hunts chains one facet at a
+   913	time; the annealer hunts whole systems and solves the classical targets in
+   914	seconds to hours; its plateaus pointed to the star cover, which makes the
+   915	first move search-free.  What was missing was a lower bound that does not
+   916	depend on chain length.  Rigid subcomplexes supply it, and they answer the
+   917	question the stalls had posed.  The annealer is weak in two precise ways: it
+   918	cannot express the global re-routing of a chain that completes an open door
+   919	(the icosahedron, the M\"obius $149$-states), and it is drawn into the
+   920	rectangle family, whose members are maximal domains on three of the
+   921	surfaces.  Where it stalls with every door rigid-closed, it is right to
+   922	stall, and the floors show how close the certified values are to what can
+   923	be proved.
+   924	
+   925	The property shared by the odd spheres and the stalling surfaces is
+   926	minimality: the identity is contiguous only to itself, so every graph
+   927	$\Gamma_w$ is rigid.  What separates them from $S^2$ is that the colouring
+   928	number of their small rigid pieces exceeds $\TC+1$, while on the icosahedron
+   929	no rigid short cycle exists and the graph family is avoidable by two
+   930	classes.  Every rigid piece found is also homotopically rigid, so the
+   931	level-$0$ excess on these complexes is a resolution effect: the facets of
+   932	$K\times K$ are too coarse to separate pieces that topology also forbids.
+   933	
+   934	Open at the time of writing: whether the hemi-icosahedron admits five
+   935	domains ($\SCst\in\{4,5\}$), the hemicube five or six, the icosahedron three
+   936	($\SCst\in\{2,3\}$); whether the Klein bottle needs more than five domains
+   937	(the rigid family at $k=5$ undecided); the torus between $4$ and $11$
+   938	domains; and $\SCst(\partial\Delta^{n+1})=2$ for all odd $n$, known for
+   939	$n\le9$.
+   940	
+   941	\begin{thebibliography}{10}
+   942	
+   943	\bibitem{BM12}
+   944	J.~A. Barmak and E.~G. Minian.
+   945	\newblock Strong homotopy types, nerves and collapses.
+   946	\newblock {\em Discrete Comput. Geom.}, 47(2):301--328, 2012.
+   947	
+   948	\bibitem{CV17}
+   949	D.~C. Cohen and L.~Vandembroucq.
+   950	\newblock Topological complexity of the Klein bottle.
+   951	\newblock {\em J. Appl. Comput. Topol.}, 1(2):199--213, 2017.
+   952	
+   953	\bibitem{F03}
+   954	M.~Farber.
+   955	\newblock Topological complexity of motion planning.
+   956	\newblock {\em Discrete Comput. Geom.}, 29(2):211--221, 2003.
+   957	
+   958	\bibitem{FTY03}
+   959	M.~Farber, S.~Tabachnikov, and S.~Yuzvinsky.
+   960	\newblock Topological robotics: motion planning in projective spaces.
+   961	\newblock {\em Int. Math. Res. Not.}, 2003(34):1853--1870, 2003.
+   962	
+   963	\bibitem{G18}
+   964	J.~Gonz\'alez.
+   965	\newblock Simplicial complexity: piecewise linear motion planning in
+   966	  robotics.
+   967	\newblock {\em New York J. Math.}, 24:279--292, 2018.
+   968	
+   969	\bibitem{KGV83}
+   970	S.~Kirkpatrick, C.~D. Gelatt, Jr., and M.~P. Vecchi.
+   971	\newblock Optimization by simulated annealing.
+   972	\newblock {\em Science}, 220(4598):671--680, 1983.
+   973	
+   974	\bibitem{OLGB21}
+   975	C.~Ortiz, A.~Lara, J.~Gonz\'alez, and A.~Borat.
+   976	\newblock A randomized greedy algorithm for piecewise linear motion
+   977	  planning.
+   978	\newblock {\em Mathematics}, 9(19):2358, 2021.
+   979	
+   980	\bibitem{ORTools}
+   981	L.~Perron and V.~Furnon.
+   982	\newblock OR-Tools (CP-SAT solver).
+   983	\newblock Google, \url{https://developers.google.com/optimization}.
+   984	
+   985	\bibitem{PM26}
+   986	M.~Perez and J.~Flores.
+   987	\newblock The strict simplicial complexity of the vertex-minimal
+   988	  M\"obius band triangulation is~$2$.
+   989	\newblock Companion note, 2026.
+   990	
+   991	\bibitem{PM26b}
+   992	M.~Perez and J.~Flores.
+   993	\newblock Rigid subcomplexes and lower bounds for strict simplicial
+   994	  complexity at level~$0$.
+   995	\newblock Supplementary note, 2026.
+   996	
+   997	\end{thebibliography}
+   998	
+   999	\end{document}
